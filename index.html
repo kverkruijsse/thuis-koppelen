@@ -21,17 +21,28 @@
 // only forwards code and state to the screen's address on the home network, carried in the
 // state as "<random>~<address>". Nothing is stored or sent anywhere else. The code is
 // useless without the PKCE verifier that stays on the screen.
+// It also starts the linking: the QR code on the screen is "<this page>#k=<address>&t=<code>"
+// (an https link every camera app opens; the part after # is never sent to the web server).
 (function () {
   var q = new URLSearchParams(location.search);
-  var state = q.get("state") || "";
-  var host = state.split("~")[1] || "";
+  var h = new URLSearchParams(location.hash.slice(1));
   var msg = document.getElementById("msg");
   var local = /^(10(\.\d{1,3}){3}|192\.168(\.\d{1,3}){2}|172\.(1[6-9]|2\d|3[01])(\.\d{1,3}){2}|[a-z0-9-]+\.local)(:\d{1,5})?$/i;
-  history.replaceState(null, "", location.pathname);      // keep the code out of the history
-  if (!local.test(host)) { msg.textContent = "Deze link is niet compleet. Scan de code op het scherm opnieuw."; return; }
-  var out = new URLSearchParams();
-  ["code", "state", "error"].forEach(function (k) { if (q.has(k)) out.set(k, q.get(k)); });
-  var target = "http://" + host + "/spotify/callback?" + out.toString();
+  var start = h.has("k") && h.has("t");
+  var host = start ? h.get("k") : ((q.get("state") || "").split("~")[1] || "");
+  history.replaceState(null, "", location.pathname);      // keep codes out of the history
+  if (!local.test(host) || (start && !/^[a-z2-9]{4,16}$/.test(h.get("t")))) {
+    msg.textContent = "Deze link is niet compleet. Scan de code op het scherm opnieuw."; return;
+  }
+  var target;
+  if (start) {
+    document.querySelector("h1").textContent = "Naar Spotify…";
+    target = "http://" + host + "/s/" + h.get("t");
+  } else {
+    var out = new URLSearchParams();
+    ["code", "state", "error"].forEach(function (k) { if (q.has(k)) out.set(k, q.get(k)); });
+    target = "http://" + host + "/spotify/callback?" + out.toString();
+  }
   msg.innerHTML = 'Gebeurt er niets? Zorg dat je telefoon op de thuiswifi zit en <a id="go">tik hier</a>.';
   document.getElementById("go").href = target;
   location.replace(target);
